@@ -221,7 +221,13 @@ const renderedCardDisplay = toDisplayCard(result);
 ```
 
 The component supports:
-- Rotations for non-standard cards (battles, flip, aftermath, etc.)
+- Rotations for non-standard cards (battles, flip, aftermath, etc.). The
+  card keeps its own rotation state by default; pass `rotationIndex` +
+  `onRotationChange` to own it yourself (e.g. to keep an enlarged preview of
+  the same card in step — `onRotationChange` also fires when uncontrolled),
+  `defaultRotationIndex` to start somewhere else, and `rotateOnClick={false}`
+  when a card click already means something in your app, leaving the arrow
+  widget as the only way to rotate
 - Right-click context menu: download, copy image, copy text formats
   (`hideMenuItems` hides built-ins, `extraMenuItems` appends your own; the
   menu closes itself after any item runs, and copy items only appear when

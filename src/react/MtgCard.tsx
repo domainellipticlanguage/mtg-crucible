@@ -15,6 +15,27 @@ export interface MtgCardProps {
   style?: React.CSSProperties;
   /** Style override for the rotation arrow widget. Set `display: 'none'` to hide it. */
   rotateWidgetStyle?: React.CSSProperties;
+  /**
+   * Controlled rotation state: an index into `card.rotations` (wrapped into
+   * range). When set, the component no longer keeps its own — the host owns
+   * it and updates it from `onRotationChange`. Leave undefined for the default
+   * self-managed behavior.
+   */
+  rotationIndex?: number;
+  /** Starting rotation state when uncontrolled. Defaults to 0. */
+  defaultRotationIndex?: number;
+  /**
+   * Called with the next rotation index whenever the user rotates the card
+   * (widget or card click), controlled or not — e.g. to keep a separate
+   * enlarged preview of the same card in step.
+   */
+  onRotationChange?: (rotationIndex: number) => void;
+  /**
+   * Whether clicking the card itself rotates it. Defaults to true. Set false
+   * when a card click already means something to the host (select, drag,
+   * play) — the arrow widget then becomes the only way to rotate.
+   */
+  rotateOnClick?: boolean;
   /** Hide built-in context menu items by id. Pass `'all'` to hide all built-in items. */
   hideMenuItems?: string[] | 'all';
   /** Additional context menu items appended after the built-in ones. */
@@ -68,8 +89,20 @@ function ensureKeyframes() {
   keyframesInjected = true;
 }
 
-export function MtgCard({ card, cardText, className, style, rotateWidgetStyle, hideMenuItems, extraMenuItems }: MtgCardProps) {
-  const [rotationIndex, setRotationIndex] = useState(0);
+export function MtgCard({
+  card,
+  cardText,
+  className,
+  style,
+  rotateWidgetStyle,
+  rotationIndex: controlledIndex,
+  defaultRotationIndex = 0,
+  onRotationChange,
+  rotateOnClick = true,
+  hideMenuItems,
+  extraMenuItems,
+}: MtgCardProps) {
+  const [internalIndex, setInternalIndex] = useState(defaultRotationIndex);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [widgetSpin, setWidgetSpin] = useState(0);
 
@@ -77,20 +110,29 @@ export function MtgCard({ card, cardText, className, style, rotateWidgetStyle, h
 
   const rotations = card.rotations ?? [];
   const hasMultipleStates = rotations.length > 1;
+  const isControlled = controlledIndex !== undefined;
+  // Wrapped into range, so a host can count clicks without knowing how many
+  // states a card has, and a card swapped for one with fewer states stays valid.
+  const rawIndex = isControlled ? controlledIndex : internalIndex;
+  const rotationIndex = rotations.length
+    ? ((Math.trunc(rawIndex) % rotations.length) + rotations.length) % rotations.length
+    : 0;
   const currentRotation = rotations[rotationIndex] ?? { x: 0, y: 0, z: 0 };
   const showingFront = !card.backFaceImageUrl || !rotationShowsBackFace(currentRotation);
 
   const rotate = useCallback(() => {
     if (!hasMultipleStates) return;
-    setRotationIndex(i => (i + 1) % rotations.length);
+    const next = (rotationIndex + 1) % rotations.length;
+    if (!isControlled) setInternalIndex(next);
+    onRotationChange?.(next);
     setWidgetSpin(s => s + 1);
-  }, [hasMultipleStates, rotations.length]);
+  }, [hasMultipleStates, rotations.length, rotationIndex, isControlled, onRotationChange]);
 
   // Card viewport: rotate but let the click bubble — so a parent <Link> can
   // still treat a card click as navigation.
   const handleViewportClick = useCallback(() => {
-    rotate();
-  }, [rotate]);
+    if (rotateOnClick) rotate();
+  }, [rotate, rotateOnClick]);
 
   // Rotate widget: rotate + consume the click, so it never falls through to a
   // parent <Link>. The widget exists specifically for in-place rotation.
@@ -253,7 +295,7 @@ export function MtgCard({ card, cardText, className, style, rotateWidgetStyle, h
         className="mtg-card-viewport"
         style={{
           perspective: '1000px',
-          cursor: hasMultipleStates ? 'pointer' : 'default',
+          cursor: hasMultipleStates && rotateOnClick ? 'pointer' : 'default',
           height: '100%',
           aspectRatio,
         }}
