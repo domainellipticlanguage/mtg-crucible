@@ -198,7 +198,14 @@ export function MtgCard({
     setMenuPos(null);
     const slugify = (s: string) => s.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
     const download = (src: string, name: string) => {
-      const ext = src.startsWith('data:image/jpeg') ? 'jpg' : 'png';
+      // Name the file after the image's real format (from the data URL's MIME
+      // type, or a plain URL's extension) so WebP bytes aren't saved as .png.
+      const type = (
+        src.match(/^data:image\/([a-z0-9.+-]+)/i)?.[1]
+        ?? src.match(/\.(png|jpe?g|webp)(?:[?#]|$)/i)?.[1]
+        ?? 'png'
+      ).toLowerCase();
+      const ext = type === 'jpeg' ? 'jpg' : type;
       const a = document.createElement('a');
       a.href = src;
       a.download = `${slugify(name)}.${ext}`;
